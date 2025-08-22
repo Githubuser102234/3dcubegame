@@ -1,0 +1,1351 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Obstacle Dodger</title>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden; /* Hide scrollbars */
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            background-color: #1a202c; /* Dark background */
+            font-family: 'Inter', sans-serif;
+            color: #e2e8f0;
+            user-select: none; /* Prevent text selection on touch devices */
+            -webkit-user-select: none; /* For Safari */
+            -moz-user-select: none; /* For Firefox */
+            -ms-user-select: none; /* For IE/Edge */
+            touch-action: manipulation; /* Optimize for touch events */
+        }
+
+        #game-container {
+            position: relative;
+            width: 100%;
+            max-width: 800px; /* Max width for wider screens */
+            aspect-ratio: 16 / 9; /* Maintain aspect ratio */
+            background-color: #2d3748; /* Darker background for game area */
+            border-radius: 15px;
+            box-shadow: 0 10px 20px rgba(0, 0, 0, 0.5);
+            overflow: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            margin-bottom: 20px; /* Space between game and controls */
+            touch-action: pan-y; /* Allow vertical scrolling outside the game, but not horizontal */
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            border-radius: 15px;
+            touch-action: none; /* Disable default touch actions on canvas for custom swipe handling */
+        }
+
+        #controls {
+            display: flex;
+            flex-wrap: wrap; /* Allow buttons to wrap on smaller screens */
+            justify-content: center;
+            gap: 15px;
+            margin-top: 20px;
+        }
+
+        .game-button {
+            padding: 12px 25px;
+            font-size: 1.1em;
+            font-weight: bold;
+            color: #fff;
+            background: linear-gradient(145deg, #4299e1, #3182ce); /* Blue gradient */
+            border: none;
+            border-radius: 10px;
+            cursor: pointer;
+            outline: none;
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.3);
+            transition: all 0.3s ease;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            touch-action: manipulation; /* Optimize for touch events on buttons */
+        }
+
+        .game-button:hover {
+            background: linear-gradient(145deg, #3182ce, #2c5282); /* Darker blue on hover */
+            transform: translateY(-2px);
+            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.4);
+        }
+
+        .game-button:active {
+            transform: translateY(1px);
+            box-shadow: 0 3px 10px rgba(0, 0, 0, 0.2);
+        }
+
+        #score-display {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            font-size: 1.5em;
+            font-weight: bold;
+            color: #f6ad55; /* Orange for score */
+            z-index: 10;
+            background-color: rgba(0, 0, 0, 0.4);
+            padding: 8px 15px;
+            border-radius: 8px;
+        }
+
+        /* Top-right compact buttons */
+        #top-right-controls {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            display: flex;
+            gap: 10px;
+            z-index: 15; /* Above score, below modals */
+        }
+
+        .compact-button {
+            width: 45px; /* Fixed width for icon buttons */
+            height: 45px; /* Fixed height for icon buttons */
+            padding: 0; /* Remove padding */
+            border-radius: 50%; /* Make them circular */
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 1.4em; /* Larger icon size */
+            background: rgba(66, 153, 225, 0.8); /* Semi-transparent blue */
+            box-shadow: 0 3px 10px rgba(0, 0, 0, 0.3);
+        }
+
+        .compact-button:hover {
+            background: rgba(49, 130, 206, 0.9); /* Darker on hover */
+            transform: translateY(-1px);
+            box-shadow: 0 5px 12px rgba(0, 0, 0, 0.4);
+        }
+
+        .compact-button:active {
+            transform: translateY(0);
+            box-shadow: 0 2px 7px rgba(0, 0, 0, 0.2);
+        }
+
+
+        #message-box {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background-color: rgba(0, 0, 0, 0.7);
+            padding: 25px 40px;
+            border-radius: 15px;
+            text-align: center;
+            font-size: 1.8em;
+            font-weight: bold;
+            color: #a0aec0; /* Light gray */
+            z-index: 20;
+            display: none; /* Hidden by default */
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
+            max-width: 80%; /* Ensure it fits on smaller screens */
+        }
+
+        #message-box.active {
+            display: block;
+        }
+
+        #message-box .loading-spinner {
+            border: 4px solid #f3f3f3; /* Light grey */
+            border-top: 4px solid #3498db; /* Blue */
+            border-radius: 50%;
+            width: 30px;
+            height: 30px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 10px;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        /* Modal Base Styling */
+        .modal {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.85); /* Darker overlay */
+            display: none; /* Hidden by default */
+            justify-content: center;
+            align-items: center;
+            z-index: 100; /* Ensure it's on top */
+        }
+
+        .modal-content {
+            background-color: #2d3748; /* Same as game container background */
+            padding: 30px 40px;
+            border-radius: 15px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.7);
+            text-align: center;
+            color: #e2e8f0;
+            max-width: 90%;
+            width: 500px;
+        }
+
+        .modal-content h2 {
+            font-size: 2.2em;
+            margin-bottom: 25px;
+            color: #4299e1; /* Blue for title */
+        }
+
+        /* Settings Modal Specific Styling */
+        .setting-item {
+            margin-bottom: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .setting-item label {
+            font-size: 1.3em;
+            margin-bottom: 10px;
+            color: #a0aec0;
+            font-weight: bold;
+        }
+
+        .setting-item input[type="range"] {
+            width: 80%;
+            -webkit-appearance: none; /* Override default look */
+            height: 8px;
+            background: #4a5568; /* Track color */
+            border-radius: 5px;
+            outline: none;
+            transition: opacity .2s;
+        }
+
+        .setting-item input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: #4299e1; /* Thumb color */
+            cursor: pointer;
+            box-shadow: 0 2px 5px rgba(0, 0, 0, 0.3);
+        }
+
+        .setting-item input[type="range"]::-moz-range-thumb {
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: #4299e1;
+            cursor: pointer;
+            box-shadow: 0 2px 5px rgba(0, 0, 0, 0.3);
+        }
+
+        .setting-item input[type="checkbox"] {
+            width: 24px;
+            height: 24px;
+            accent-color: #4299e1; /* Blue accent for checkbox */
+            cursor: pointer;
+            margin-top: 5px;
+        }
+
+        /* Leaderboard Modal Specific Styling */
+        #leaderboard-content {
+            background-color: #2d3748; /* Same as game container background */
+            padding: 30px 40px;
+            border-radius: 15px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.7);
+            text-align: center;
+            color: #e2e8f0;
+            max-width: 90%;
+            width: 500px;
+        }
+
+        #leaderboard-list {
+            list-style: none;
+            padding: 0;
+            margin-top: 20px;
+            min-height: 150px; /* Ensure there's space for the shimmer */
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .leaderboard-item {
+            background-color: #3b4b5e; /* Slightly lighter background for list items */
+            padding: 12px 15px;
+            border-radius: 8px;
+            text-align: left;
+            font-size: 1.1em;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            overflow: hidden; /* Important for shimmer effect */
+            position: relative;
+        }
+
+        /* Shimmer Effect for Loading Leaderboard */
+        .shimmer-loading {
+            background: linear-gradient(to right, #3b4b5e 0%, #4a5a6d 20%, #3b4b5e 40%, #3b4b5e 100%);
+            background-size: 1000px 100%; /* Wider gradient for smooth shimmer */
+            animation: shimmer 1.5s infinite linear;
+            color: transparent; /* Hide text, let shimmer show */
+            height: 1.2em; /* Approximate line height for placeholder */
+            border-radius: 4px;
+            display: block; /* Ensure it takes up space */
+            width: 100%;
+        }
+
+        .shimmer-loading::before {
+            content: ''; /* Required for content-less shimmer */
+            display: inline-block;
+            width: 100%;
+            height: 100%;
+        }
+
+        @keyframes shimmer {
+            0% {
+                background-position: -1000px 0;
+            }
+            100% {
+                background-position: 1000px 0;
+            }
+        }
+
+        /* Input for Name Prompt */
+        #name-prompt-modal {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.9);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 101; /* Above other modals */
+        }
+        #name-prompt-content {
+            background-color: #2d3748;
+            padding: 30px;
+            border-radius: 15px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.8);
+            text-align: center;
+            color: #e2e8f0;
+            max-width: 90%;
+            width: 400px;
+        }
+        #name-prompt-content h2 {
+            font-size: 1.8em;
+            margin-bottom: 20px;
+            color: #f6ad55;
+        }
+        #name-input {
+            width: calc(100% - 20px);
+            padding: 10px;
+            margin-bottom: 20px;
+            border-radius: 8px;
+            border: 1px solid #4a5568;
+            background-color: #1a202c;
+            color: #e2e8f0;
+            font-size: 1em;
+            text-align: center;
+        }
+        #save-name-button {
+            padding: 10px 20px;
+            font-size: 1.1em;
+            background: linear-gradient(145deg, #4299e1, #3182ce);
+            border-radius: 10px;
+            color: #fff;
+            border: none;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        #save-name-button:hover {
+            background: linear-gradient(145deg, #3182ce, #2c5282);
+            transform: translateY(-2px);
+        }
+
+        /* Display for User ID in Settings */
+        #user-id-display {
+            font-size: 0.9em;
+            color: #a0aec0;
+            margin-top: 20px;
+            word-break: break-all; /* Allow long IDs to wrap */
+        }
+        #user-id-display b {
+            color: #f6ad55;
+        }
+
+
+        /* Mobile responsiveness */
+        @media (max-width: 768px) {
+            #game-container {
+                width: 95%;
+                max-width: none;
+                aspect-ratio: 4 / 3; /* Adjust aspect ratio for mobile */
+            }
+            #controls {
+                flex-direction: column;
+                gap: 10px;
+                width: 80%;
+            }
+            .game-button {
+                width: 100%;
+                padding: 15px;
+                font-size: 1em;
+            }
+            #score-display {
+                font-size: 1.2em;
+                top: 10px;
+                left: 10px;
+            }
+            #message-box {
+                font-size: 1.2em; /* Smaller font for mobile messages */
+                padding: 15px 20px;
+                max-width: 90%;
+            }
+            .modal-content {
+                padding: 20px 25px;
+            }
+            .modal-content h2 {
+                font-size: 1.8em;
+                margin-bottom: 20px;
+            }
+            .setting-item label {
+                font-size: 1.1em;
+            }
+            .setting-item input[type="range"] {
+                width: 90%;
+            }
+            #top-right-controls {
+                top: 10px;
+                right: 10px;
+                gap: 8px;
+            }
+            .compact-button {
+                width: 40px;
+                height: 40px;
+                font-size: 1.2em;
+            }
+            #name-prompt-content {
+                padding: 20px;
+            }
+            #name-prompt-content h2 {
+                font-size: 1.5em;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <!-- Canvas will be appended here by Three.js -->
+        <div id="score-display">Score: 0</div>
+        <div id="message-box">Press Start or Swipe to Play!</div>
+
+        <!-- Top-right compact buttons -->
+        <div id="top-right-controls">
+            <button id="settingsButton" class="game-button compact-button" aria-label="Settings">
+                <i class="fas fa-cog"></i>
+            </button>
+            <button id="leaderboardButton" class="game-button compact-button" aria-label="Leaderboard">
+                <i class="fas fa-trophy"></i>
+            </button>
+        </div>
+    </div>
+
+    <div id="controls">
+        <button id="startGameButton" class="game-button">Start Game</button>
+        <button id="restartGameButton" class="game-button" style="display: none;">Restart Game</button>
+        <button id="getGameTipButton" class="game-button" style="display: none;">✨ Get Game Tip</button>
+        <button id="generateLevelIdeaButton" class="game-button">✨ Generate Level Idea</button>
+        <button id="applyLevelIdeaButton" class="game-button" style="display: none;">▶️ Apply Generated Level</button>
+        <button id="describeObstaclesButton" class="game-button">✨ Describe Obstacles</button>
+    </div>
+
+    <!-- Settings Modal -->
+    <div id="settings-modal" class="modal">
+        <div id="settings-content" class="modal-content">
+            <h2>Game Settings</h2>
+            <div class="setting-item">
+                <label for="move-sensitivity">Move Sensitivity:</label>
+                <input type="range" id="move-sensitivity" min="0.5" max="2.0" step="0.1" value="1.0">
+            </div>
+            <div class="setting-item">
+                <label for="mute-audio">Mute Audio:</label>
+                <input type="checkbox" id="mute-audio">
+            </div>
+            <div id="user-id-display">Your User ID: <b>Loading...</b></div>
+            <button id="closeSettingsButton" class="game-button">Close Settings</button>
+        </div>
+    </div>
+
+    <!-- Leaderboard Modal -->
+    <div id="leaderboard-modal" class="modal">
+        <div id="leaderboard-content" class="modal-content">
+            <h2>🏆 Leaderboard</h2>
+            <ul id="leaderboard-list">
+                <!-- Shimmering placeholders will go here, replaced by real data -->
+                <li class="leaderboard-item shimmer-loading"></li>
+                <li class="leaderboard-item shimmer-loading"></li>
+                <li class="leaderboard-item shimmer-loading"></li>
+                <li class="leaderboard-item shimmer-loading"></li>
+                <li class="leaderboard-item shimmer-loading"></li>
+            </ul>
+            <button id="closeLeaderboardButton" class="game-button">Close Leaderboard</button>
+        </div>
+    </div>
+
+    <!-- Name Prompt Modal (Hidden by default) -->
+    <div id="name-prompt-modal" style="display: none;">
+        <div id="name-prompt-content">
+            <h2>Enter Your Name</h2>
+            <input type="text" id="name-input" placeholder="Your Name">
+            <button id="save-name-button">Save Name</button>
+        </div>
+    </div>
+
+    <script type="module">
+        // Import the functions you need from the SDKs you need
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/12.1.0/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/12.1.0/firebase-auth.js";
+        import { getFirestore, collection, addDoc, query, orderBy, limit, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/12.1.0/firebase-firestore.js";
+
+        // Your web app's Firebase configuration (provided by user)
+        const firebaseConfig = {
+            apiKey: "AIzaSyCmMrRjdPiZugciRtUnNbT12Wi3ghtyni4",
+            authDomain: "cubegame-20d85.firebaseapp.com",
+            projectId: "cubegame-20d85",
+            storageBucket: "cubegame-20d85.firebasestorage.app",
+            messagingSenderId: "507172368550",
+            appId: "1:507172368550:web:be19620a6fbd9139e8c467",
+            measurementId: "G-71J5D3FZ6Z"
+        };
+
+        // Initialize Firebase
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+        const auth = getAuth(app);
+
+        // Global Firebase variables
+        let currentUserId = null;
+        let currentUserName = null;
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const LEADERBOARD_COLLECTION_PATH = `/artifacts/${appId}/public/data/leaderboard`;
+
+        let scene, camera, renderer;
+        let player;
+        let obstacles = [];
+        let score = 0;
+        let gameOver = true;
+        let gameStarted = false;
+        let isGamePaused = false;
+
+        // Base game parameters (can be modified by AI-generated levels)
+        let baseObstacleSpeed = 0.08;
+        let baseObstacleSpawnInterval = 1000;
+        let baseGridMovementSpeed = 0.05;
+        let basePlayerSpeed = 0.15; // Base speed for player movement (keyboard)
+        let baseMovementFactor = 0.005; // Base factor for touch movement
+
+        let currentPlayerColor = 0x4fd1c5; // Teal
+        let currentObstacleColor = 0xf56565; // Red
+        let currentBackgroundColor = 0x0a1612; // Dark green/blue
+        let currentGridCenterColor = 0x00ff00; // Bright green
+        let currentGridGridColor = 0x00aa00; // Darker green
+        let currentFogNear = 10;
+        let currentFogFar = 30;
+
+        // Game parameters that change during gameplay or by settings
+        let obstacleSpeed = baseObstacleSpeed;
+        let obstacleSpawnInterval = baseObstacleSpawnInterval;
+        let gridMovementSpeed = baseGridMovementSpeed;
+        let currentMoveSensitivity = 1.0;
+        let isGameMuted = false;
+
+        const maxPlayerX = 2.5; // Max X position for player movement
+        const playerSize = 0.5;
+        const obstacleSize = 0.7;
+
+        let lastObstacleSpawnTime = 0;
+        let animationFrameId;
+        let gridHelper; // Reference to the grid helper
+
+        // Touch control variables
+        let touchStartX = 0;
+
+        // DOM elements
+        const scoreDisplay = document.getElementById('score-display');
+        const messageBox = document.getElementById('message-box');
+        const startGameButton = document.getElementById('startGameButton');
+        const restartGameButton = document.getElementById('restartGameButton');
+        const getGameTipButton = document.getElementById('getGameTipButton');
+        const generateLevelIdeaButton = document.getElementById('generateLevelIdeaButton');
+        const applyLevelIdeaButton = document.getElementById('applyLevelIdeaButton');
+        const describeObstaclesButton = document.getElementById('describeObstaclesButton');
+
+        // Top-right buttons
+        const settingsButton = document.getElementById('settingsButton');
+        const leaderboardButton = document.getElementById('leaderboardButton');
+
+        const gameContainer = document.getElementById('game-container');
+
+        // Settings Modal elements
+        const settingsModal = document.getElementById('settings-modal');
+        const moveSensitivitySlider = document.getElementById('move-sensitivity');
+        const muteAudioCheckbox = document.getElementById('mute-audio');
+        const closeSettingsButton = document.getElementById('closeSettingsButton');
+        const userIdDisplay = document.getElementById('user-id-display'); // Added for user ID
+
+        // Leaderboard Modal elements
+        const leaderboardModal = document.getElementById('leaderboard-modal');
+        const leaderboardList = document.getElementById('leaderboard-list');
+        const closeLeaderboardButton = document.getElementById('closeLeaderboardButton');
+
+        // Name Prompt Modal elements
+        const namePromptModal = document.getElementById('name-prompt-modal');
+        const nameInput = document.getElementById('name-input');
+        const saveNameButton = document.getElementById('save-name-button');
+
+
+        // Store the last generated level idea from the API
+        let lastGeneratedLevelIdea = null;
+
+        // --- Utility Functions ---
+
+        /**
+         * Displays a message in the message box, optionally showing a loading spinner.
+         * @param {string} message The message to display.
+         * @param {boolean} show Whether to show or hide the message box.
+         * @param {boolean} loading Whether to show a loading spinner.
+         */
+        function showMessage(message, show, loading = false) {
+            messageBox.innerHTML = loading ? '<div class="loading-spinner"></div>' : '';
+            messageBox.innerHTML += message;
+            if (show) {
+                messageBox.classList.add('active');
+            } else {
+                messageBox.classList.remove('active');
+            }
+        }
+
+        /**
+         * Updates the score display on the screen.
+         */
+        function updateScoreDisplay() {
+            scoreDisplay.textContent = `Score: ${score}`;
+        }
+
+        /**
+         * Converts a hex color string (e.g., "#RRGGBB") to a Three.js Color object.
+         * Falls back to a default if invalid.
+         * @param {string} hex The hex color string.
+         * @param {number} defaultColor A Three.js color hex number if conversion fails.
+         * @returns {THREE.Color} A Three.js Color object.
+         */
+        function parseColor(hex, defaultColor) {
+            try {
+                if (!hex || typeof hex !== 'string' || !hex.startsWith('#') || hex.length !== 7) {
+                    console.warn(`Invalid hex color format: ${hex}. Using default.`);
+                    return new THREE.Color(defaultColor);
+                }
+                return new THREE.Color(hex);
+            } catch (e) {
+                console.error(`Error parsing color ${hex}:`, e);
+                return new THREE.Color(defaultColor);
+            }
+        }
+
+        // --- Firebase & User Management ---
+
+        /**
+         * Prompts the user for their name if not found in local storage.
+         */
+        function promptForUserName() {
+            currentUserName = localStorage.getItem('userName');
+            if (!currentUserName) {
+                namePromptModal.style.display = 'flex';
+                // Focus the input field
+                nameInput.focus();
+                saveNameButton.onclick = () => {
+                    const enteredName = nameInput.value.trim();
+                    if (enteredName) {
+                        currentUserName = enteredName;
+                        localStorage.setItem('userName', currentUserName);
+                        namePromptModal.style.display = 'none';
+                        // After getting the name, ensure Firebase auth is ready
+                        initializeFirebaseUser();
+                    } else {
+                        nameInput.placeholder = "Please enter a name!";
+                    }
+                };
+            } else {
+                initializeFirebaseUser();
+            }
+        }
+
+        /**
+         * Initializes Firebase authentication for the user.
+         */
+        async function initializeFirebaseUser() {
+            try {
+                // Use __initial_auth_token if available for custom auth, otherwise sign in anonymously
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+
+                onAuthStateChanged(auth, (user) => {
+                    if (user) {
+                        currentUserId = user.uid;
+                        console.log("Firebase User ID:", currentUserId);
+                        userIdDisplay.innerHTML = `Your User ID: <b>${currentUserId}</b>`;
+                        // Now that auth is ready, initialize game
+                        init();
+                        onWindowResize();
+                    } else {
+                        console.log("No user signed in.");
+                        userIdDisplay.innerHTML = `Your User ID: <b>Not signed in</b>`;
+                    }
+                });
+            } catch (error) {
+                console.error("Firebase Auth Error:", error);
+                userIdDisplay.innerHTML = `Your User ID: <b>Auth Error!</b>`;
+            }
+        }
+
+        /**
+         * Saves the player's score to Firestore.
+         */
+        async function saveScoreToLeaderboard() {
+            if (!currentUserId || !currentUserName || score === 0) {
+                console.log("Not saving score: user not identified, or score is zero.");
+                return;
+            }
+
+            try {
+                await addDoc(collection(db, LEADERBOARD_COLLECTION_PATH), {
+                    userId: currentUserId,
+                    userName: currentUserName,
+                    score: score,
+                    timestamp: serverTimestamp()
+                });
+                console.log("Score saved to leaderboard!");
+            } catch (error) {
+                console.error("Error saving score to Firestore:", error);
+                showMessage("Failed to save score to leaderboard. Try again!", true);
+            }
+        }
+
+        /**
+         * Fetches and displays the leaderboard in real-time.
+         */
+        function fetchLeaderboard() {
+            leaderboardList.innerHTML = ''; // Clear previous entries
+            // Show shimmering placeholders
+            for (let i = 0; i < 5; i++) {
+                const li = document.createElement('li');
+                li.className = 'leaderboard-item shimmer-loading';
+                leaderboardList.appendChild(li);
+            }
+
+            const q = query(collection(db, LEADERBOARD_COLLECTION_PATH), orderBy('score', 'desc'), limit(10));
+
+            onSnapshot(q, (snapshot) => {
+                leaderboardList.innerHTML = ''; // Clear shimmer and old data
+                if (snapshot.empty) {
+                    const li = document.createElement('li');
+                    li.className = 'leaderboard-item';
+                    li.textContent = "No scores yet! Be the first!";
+                    leaderboardList.appendChild(li);
+                    return;
+                }
+
+                snapshot.forEach((doc, index) => {
+                    const data = doc.data();
+                    const li = document.createElement('li');
+                    li.className = 'leaderboard-item';
+                    li.innerHTML = `
+                        <span>${index + 1}. <b>${data.userName}</b></span>
+                        <span>${data.score}</span>
+                    `;
+                    leaderboardList.appendChild(li);
+                });
+            }, (error) => {
+                console.error("Error fetching leaderboard:", error);
+                leaderboardList.innerHTML = '<li class="leaderboard-item" style="color: red;">Error loading leaderboard.</li>';
+            });
+        }
+
+
+        // --- Gemini API Integration ---
+
+        /**
+         * Calls the Gemini API with exponential backoff for retries.
+         * @param {string} prompt The text prompt for the LLM.
+         * @param {object} generationConfig Optional generation configuration for structured responses.
+         * @param {number} retries The current retry attempt (internal).
+         * @param {number} delay The current delay before retrying (internal).
+         * @returns {Promise<any>} The generated text or parsed JSON from the LLM.
+         */
+        async function callGeminiAPI(prompt, generationConfig = {}, retries = 0, delay = 1000) {
+            const maxRetries = 5;
+            const apiKey = ""; // API key is provided by Canvas runtime
+
+            try {
+                let chatHistory = [{ role: "user", parts: [{ text: prompt }] }];
+                const payload = { contents: chatHistory, generationConfig };
+                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${apiKey}`;
+
+                const response = await fetch(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                if (!response.ok) {
+                    throw new Error(`API error: ${response.status} ${response.statusText}`);
+                }
+
+                const result = await response.json();
+                if (result.candidates && result.candidates.length > 0 &&
+                    result.candidates[0].content && result.candidates[0].content.parts &&
+                    result.candidates[0].content.parts.length > 0) {
+
+                    const responseText = result.candidates[0].content.parts[0].text;
+                    // If a schema was provided, try to parse JSON, otherwise return raw text
+                    if (generationConfig.responseMimeType === "application/json") {
+                        try {
+                            return JSON.parse(responseText);
+                        } catch (jsonError) {
+                            console.error("Failed to parse JSON response from LLM:", responseText, jsonError);
+                            throw new Error("Invalid JSON format received from API.");
+                        }
+                    }
+                    return responseText;
+                } else {
+                    throw new Error("Invalid API response structure or no content.");
+                }
+            } catch (error) {
+                console.error("Gemini API call failed:", error);
+                if (retries < maxRetries) {
+                    const nextDelay = delay * 2; // Exponential backoff
+                    await new Promise(resolve => setTimeout(resolve, nextDelay));
+                    return callGeminiAPI(prompt, generationConfig, retries + 1, nextDelay);
+                } else {
+                    showMessage("✨ Failed to connect to Gemini API. Please check your internet connection and try again.", true);
+                    throw new Error("Failed to get response from Gemini API after multiple retries.");
+                }
+            }
+        }
+
+        /**
+         * Fetches a game tip from the Gemini API after the game ends.
+         */
+        async function getGameTip() {
+            showMessage("✨ Generating game tip...", true, true);
+            const prompt = `The player just finished a 3D obstacle dodging game with a score of ${score}. Generate a brief, encouraging message and one actionable tip to help them improve their score in the next game. Keep it concise, 2-3 sentences max.`;
+            try {
+                const tip = await callGeminiAPI(prompt);
+                showMessage(`✨ ${tip}`, true);
+            } catch (error) {
+                console.error("Error getting game tip:", error);
+            } finally {
+                if (gameOver) getGameTipButton.style.display = 'block';
+            }
+        }
+
+        /**
+         * Fetches a creative level idea from the Gemini API with a structured response.
+         */
+        async function generateLevelIdea() {
+            showMessage("✨ Generating level idea...", true, true);
+            const prompt = `Generate a creative and concise theme for a new obstacle course level in a 3D dodging game.
+            Provide the following details in a JSON object:
+            - theme_name: A short, catchy name for the level.
+            - description: A brief description (1-2 sentences) of the level's visual style and feel.
+            - obstacle_speed_modifier: A number between 0.7 and 1.5 to multiply the base obstacle speed.
+            - spawn_interval_modifier: A number between 0.7 and 1.5 to multiply the base obstacle spawn interval (lower means faster spawns).
+            - grid_speed_modifier: A number between 0.5 and 2.0 to multiply the base grid movement speed.
+            - player_color: A hex color string for the player (e.g., #RRGGBB).
+            - obstacle_color: A hex color string for the obstacles.
+            - background_color: A hex color string for the scene background.
+            - grid_color_center: A hex color string for the center line of the grid.
+            - grid_color_grid: A hex color string for the grid lines.
+            - fog_near_modifier: A number between 0.5 and 2.0 to multiply the base fog near distance.
+            - fog_far_modifier: A number between 0.5 and 2.0 to multiply the base fog far distance.
+            Ensure colors are distinct and fit the theme. Example: "theme_name": "Toxic Swamp", "description": "Navigate through a murky, green-lit swamp with slow, bubbling obstacles.", "obstacle_speed_modifier": 0.8, "spawn_interval_modifier": 1.2, "grid_speed_modifier": 1.0, "player_color": "#8b0000", "obstacle_color": "#006400", "background_color": "#222200", "grid_color_center": "#00ff00", "grid_color_grid": "#007700", "fog_near_modifier": 1.0, "fog_far_modifier": 1.5`;
+
+            const generationConfig = {
+                responseMimeType: "application/json",
+                responseSchema: {
+                    type: "OBJECT",
+                    properties: {
+                        "theme_name": { "type": "STRING" },
+                        "description": { "type": "STRING" },
+                        "obstacle_speed_modifier": { "type": "NUMBER" },
+                        "spawn_interval_modifier": { "type": "NUMBER" },
+                        "grid_speed_modifier": { "type": "NUMBER" },
+                        "player_color": { "type": "STRING" },
+                        "obstacle_color": { "type": "STRING" },
+                        "background_color": { "type": "STRING" },
+                        "grid_color_center": { "type": "STRING" },
+                        "grid_color_grid": { "type": "STRING" },
+                        "fog_near_modifier": { "type": "NUMBER" },
+                        "fog_far_modifier": { "type": "NUMBER" }
+                    },
+                    required: ["theme_name", "description", "obstacle_speed_modifier", "spawn_interval_modifier", "grid_speed_modifier", "player_color", "obstacle_color", "background_color", "grid_color_center", "grid_color_grid", "fog_near_modifier", "fog_far_modifier"]
+                }
+            };
+
+            try {
+                const idea = await callGeminiAPI(prompt, generationConfig);
+                lastGeneratedLevelIdea = idea; // Store the idea
+                showMessage(`✨ Level Idea: <b>${idea.theme_name}</b><br>${idea.description}`, true);
+                applyLevelIdeaButton.style.display = 'block'; // Show the apply button
+            } catch (error) {
+                console.error("Error generating level idea:", error);
+            }
+        }
+
+        /**
+         * Applies the last generated level idea to the game.
+         */
+        function applyGeneratedLevel() {
+            if (!lastGeneratedLevelIdea) {
+                showMessage("No level idea generated yet!", true);
+                return;
+            }
+
+            showMessage(`Applying level: <b>${lastGeneratedLevelIdea.theme_name}</b>...`, true, true);
+
+            // Update game parameters
+            obstacleSpeed = baseObstacleSpeed * lastGeneratedLevelIdea.obstacle_speed_modifier;
+            obstacleSpawnInterval = baseObstacleSpawnInterval * lastGeneratedLevelIdea.spawn_interval_modifier;
+            gridMovementSpeed = baseGridMovementSpeed * lastGeneratedLevelIdea.grid_speed_modifier;
+
+            // Update colors (stored globally for materials and scene)
+            currentPlayerColor = parseColor(lastGeneratedLevelIdea.player_color, 0x4fd1c5).getHex();
+            currentObstacleColor = parseColor(lastGeneratedLevelIdea.obstacle_color, 0xf56565).getHex();
+            currentBackgroundColor = parseColor(lastGeneratedLevelIdea.background_color, 0x0a1612).getHex();
+            currentGridCenterColor = parseColor(lastGeneratedLevelIdea.grid_color_center, 0x00ff00).getHex();
+            currentGridGridColor = parseColor(lastGeneratedLevelIdea.grid_color_grid, 0x00aa00).getHex();
+            currentFogNear = baseFogNear * lastGeneratedLevelIdea.fog_near_modifier;
+            currentFogFar = baseFogFar * lastGeneratedLevelIdea.fog_far_modifier;
+
+            // Re-initialize the scene to apply new colors and grid
+            reinitializeScene();
+
+            // Reset the game to start with the new level parameters
+            resetGame();
+            startGame(); // Automatically start the game with the new level
+            showMessage(`Level <b>"${lastGeneratedLevelIdea.theme_name}"</b> applied! Get ready!`, true);
+            applyLevelIdeaButton.style.display = 'none'; // Hide apply button after applying
+        }
+
+        /**
+         * Fetches a creative description of obstacles from the Gemini API.
+         */
+        async function describeObstacles() {
+            showMessage("✨ Describing obstacles...", true, true);
+            const prompt = `You are a game designer. Describe the incoming obstacles in a 3D dodging game. They are currently simple red cubes moving quickly. Give them a more interesting and slightly menacing description, perhaps suggesting a creative twist or behavior. Keep it to 2-3 sentences.`;
+            try {
+                const description = await callGeminiAPI(prompt);
+                showMessage(`✨ Obstacles: ${description}`, true);
+            } catch (error) {
+                console.error("Error describing obstacles:", error);
+            }
+        }
+
+        // --- Game Initialization ---
+
+        /**
+         * Sets up the Three.js scene, camera, and renderer.
+         * This function is also used to reinitialize the scene for new level parameters.
+         */
+        function init() {
+            scene = new THREE.Scene();
+            camera = new THREE.PerspectiveCamera(75, gameContainer.clientWidth / gameContainer.clientHeight, 0.1, 1000);
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+
+            // Initialize or re-initialize based on current theme variables
+            reinitializeScene();
+
+            renderer.setSize(gameContainer.clientWidth, gameContainer.clientHeight);
+            renderer.setPixelRatio(window.devicePixelRatio);
+            gameContainer.appendChild(renderer.domElement);
+
+            // Add event listeners only once to avoid duplicates
+            if (!window.hasGameEventListeners) {
+                window.addEventListener('resize', onWindowResize);
+                document.addEventListener('keydown', onKeyDown);
+                gameContainer.addEventListener('touchstart', onTouchStart);
+                gameContainer.addEventListener('touchmove', onTouchMove);
+                gameContainer.addEventListener('touchend', onTouchEnd);
+
+                settingsButton.addEventListener('click', () => toggleModal(settingsModal, true));
+                closeSettingsButton.addEventListener('click', () => toggleModal(settingsModal, false));
+                moveSensitivitySlider.addEventListener('input', onSensitivityChange);
+                muteAudioCheckbox.addEventListener('change', onMuteToggle);
+
+                leaderboardButton.addEventListener('click', () => toggleModal(leaderboardModal, true));
+                closeLeaderboardButton.addEventListener('click', () => toggleModal(leaderboardModal, false));
+
+                window.hasGameEventListeners = true;
+            }
+
+            // Initial display elements
+            updateScoreDisplay();
+            showMessage("Press Start or Swipe to Play!", true);
+        }
+
+        /**
+         * Recreates scene elements that depend on current theme variables (colors, fog, grid).
+         * This is called by `init()` and `applyGeneratedLevel()`.
+         */
+        function reinitializeScene() {
+            // Clear existing scene children that are dynamic and would be recreated
+            const childrenToRemove = scene.children.filter(child =>
+                !(child instanceof THREE.AmbientLight) &&
+                !(child instanceof THREE.DirectionalLight) &&
+                child !== camera &&
+                !(child instanceof THREE.GridHelper) // Don't remove gridHelper here, it will be recreated
+            );
+            childrenToRemove.forEach(child => scene.remove(child));
+
+
+            scene.background = new THREE.Color(currentBackgroundColor);
+            scene.fog = new THREE.Fog(scene.background, currentFogNear, currentFogFar);
+
+            camera.position.set(0, 2, 5);
+            camera.lookAt(0, 0, 0);
+
+            // Add or update lighting (ensure they are only added once or updated)
+            let ambientLight = scene.children.find(child => child instanceof THREE.AmbientLight);
+            if (!ambientLight) {
+                 ambientLight = new THREE.AmbientLight(0x404040); // Soft white light
+                 scene.add(ambientLight);
+            }
+
+            let directionalLight = scene.children.find(child => child instanceof THREE.DirectionalLight);
+            if (!directionalLight) {
+                 directionalLight = new THREE.DirectionalLight(0x90ee90, 0.8); // Still a greenish light
+                 directionalLight.position.set(0, 10, 5);
+                 scene.add(directionalLight);
+            } else {
+                directionalLight.color.set(0x90ee90); // Update color if needed
+                directionalLight.intensity = 0.8;
+            }
+
+            // GridHelper
+            if (gridHelper) scene.remove(gridHelper); // Remove old grid
+            const gridSize = 20;
+            const gridDivisions = 20;
+            gridHelper = new THREE.GridHelper(gridSize, gridDivisions, currentGridCenterColor, currentGridGridColor);
+            gridHelper.position.y = -playerSize / 2;
+            scene.add(gridHelper);
+
+            // Player mesh needs to be updated if it exists
+            if (player) {
+                scene.remove(player); // Remove old player
+                const geometry = new THREE.BoxGeometry(playerSize, playerSize, playerSize);
+                const material = new THREE.MeshPhongMaterial({ color: currentPlayerColor });
+                player = new THREE.Mesh(geometry, material);
+                scene.add(player);
+            }
+            // If player doesn't exist, it will be created in startGame()
+        }
+
+
+        /**
+         * Handles window resize events to adjust camera aspect ratio and renderer size.
+         */
+        function onWindowResize() {
+            const width = gameContainer.clientWidth;
+            const height = gameContainer.clientHeight;
+            camera.aspect = width / height;
+            camera.updateProjectionMatrix();
+            renderer.setSize(width, height);
+        }
+
+        /**
+         * Resets the game to its initial state.
+         */
+        function resetGame() {
+            obstacles.forEach(obstacle => scene.remove(obstacle));
+            obstacles = [];
+
+            score = 0;
+            gameOver = false;
+            gameStarted = false;
+            isGamePaused = false; // Ensure game is not paused after reset
+            updateScoreDisplay();
+            showMessage("Press Start or Swipe to Play!", true);
+
+            if (player) {
+                player.position.set(0, 0, 0);
+                player.material.color.set(currentPlayerColor);
+            }
+
+            if (animationFrameId) {
+                cancelAnimationFrame(animationFrameId);
+            }
+            startGameButton.style.display = 'block';
+            restartGameButton.style.display = 'none';
+            getGameTipButton.style.display = 'none';
+            applyLevelIdeaButton.style.display = 'none';
+            lastGeneratedLevelIdea = null;
+        }
+
+        /**
+         * Starts the game.
+         */
+        function startGame() {
+            if (gameStarted) return;
+
+            gameStarted = true;
+            gameOver = false;
+            score = 0;
+            isGamePaused = false; // Ensure game is not paused when starting
+            updateScoreDisplay();
+            showMessage("", false);
+
+            if (!player) {
+                const geometry = new THREE.BoxGeometry(playerSize, playerSize, playerSize);
+                const material = new THREE.MeshPhongMaterial({ color: currentPlayerColor });
+                player = new THREE.Mesh(geometry, material);
+                scene.add(player);
+            } else {
+                player.position.set(0, 0, 0);
+                player.material.color.set(currentPlayerColor);
+            }
+
+            lastObstacleSpawnTime = performance.now();
+            animate();
+
+            startGameButton.style.display = 'none';
+            restartGameButton.style.display = 'block';
+            getGameTipButton.style.display = 'none';
+            applyLevelIdeaButton.style.display = 'none';
+        }
+
+        // --- Game Logic ---
+
+        /**
+         * Creates a new obstacle and adds it to the scene.
+         */
+        function createObstacle() {
+            const geometry = new THREE.BoxGeometry(obstacleSize, obstacleSize, obstacleSize);
+            const material = new THREE.MeshPhongMaterial({ color: currentObstacleColor });
+            const obstacle = new THREE.Mesh(geometry, material);
+
+            const randomX = (Math.random() * maxPlayerX * 2) - maxPlayerX;
+            obstacle.position.set(randomX, 0, -20);
+
+            scene.add(obstacle);
+            obstacles.push(obstacle);
+        }
+
+        /**
+         * Handles player movement based on keyboard input.
+         * Uses currentMoveSensitivity.
+         * @param {KeyboardEvent} event The keyboard event.
+         */
+        function onKeyDown(event) {
+            if (gameOver || !gameStarted || isGamePaused) return;
+
+            // Player moves left
+            if (event.key === 'ArrowLeft' || event.key.toLowerCase() === 'a') {
+                player.position.x = Math.max(-maxPlayerX, player.position.x - (basePlayerSpeed * currentMoveSensitivity));
+            }
+            // Player moves right
+            else if (event.key === 'ArrowRight' || event.key.toLowerCase() === 'd') {
+                player.position.x = Math.min(maxPlayerX, player.position.x + (basePlayerSpeed * currentMoveSensitivity));
+            }
+        }
+
+        /**
+         * Handles touch start event to record initial touch position.
+         * @param {TouchEvent} event The touch event.
+         */
+        function onTouchStart(event) {
+            if (gameOver || !gameStarted || isGamePaused) return;
+            touchStartX = event.changedTouches[0].screenX;
+            if (event.target === renderer.domElement) {
+                event.preventDefault();
+            }
+        }
+
+        /**
+         * Handles touch move event to move the player continuously while swiping.
+         * Uses currentMoveSensitivity.
+         * @param {TouchEvent} event The touch event.
+         */
+        function onTouchMove(event) {
+            if (gameOver || !gameStarted || isGamePaused) return;
+
+            if (event.target === renderer.domElement) {
+                event.preventDefault();
+            }
+
+            const currentX = event.changedTouches[0].screenX;
+            const deltaX = currentX - touchStartX;
+
+            const movementFactor = baseMovementFactor * currentMoveSensitivity;
+            player.position.x = Math.max(-maxPlayerX, Math.min(maxPlayerX, player.position.x + deltaX * movementFactor));
+
+            touchStartX = currentX;
+        }
+
+        /**
+         * Handles touch end event.
+         * @param {TouchEvent} event The touch event.
+         */
+        function onTouchEnd(event) {
+            if (gameOver || !gameStarted || isGamePaused) return;
+            // No specific action needed on touchend if onTouchMove handles continuous movement
+        }
+
+        /**
+         * Checks for collision between the player and obstacles.
+         * @param {THREE.Mesh} playerMesh The player's mesh object.
+         * @param {THREE.Mesh} obstacleMesh The obstacle's mesh object.
+         * @returns {boolean} True if a collision occurred, false otherwise.
+         */
+        function checkCollision(playerMesh, obstacleMesh) {
+            const playerBox = new THREE.Box3().setFromObject(playerMesh);
+            const obstacleBox = new THREE.Box3().setFromObject(obstacleMesh);
+            return playerBox.intersectsBox(obstacleBox);
+        }
+
+        /**
+         * Main animation loop for the game.
+         */
+        function animate(currentTime) {
+            animationFrameId = requestAnimationFrame(animate);
+
+            // Pause the game if isGamePaused is true
+            if (isGamePaused) {
+                return;
+            }
+
+            if (gameOver || !gameStarted) {
+                return;
+            }
+
+            // Move the grid
+            if (gridHelper) {
+                gridHelper.position.z += gridMovementSpeed;
+                // If the grid moves too far, reset its position to create a continuous loop
+                if (gridHelper.position.z > (20 / 2)) { // Half of gridSize
+                    gridHelper.position.z -= 20; // Move back by gridSize
+                }
+            }
+
+            if (currentTime - lastObstacleSpawnTime > obstacleSpawnInterval) {
+                createObstacle();
+                lastObstacleSpawnTime = currentTime;
+            }
+
+            for (let i = 0; i < obstacles.length; i++) {
+                const obstacle = obstacles[i];
+                obstacle.position.z += obstacleSpeed;
+
+                if (checkCollision(player, obstacle)) {
+                    gameOver = true;
+                    showMessage("Game Over! Score: " + score, true);
+                    cancelAnimationFrame(animationFrameId);
+                    startGameButton.style.display = 'none';
+                    restartGameButton.style.display = 'block';
+                    getGameTipButton.style.display = 'block';
+
+                    // Save score to leaderboard on game over
+                    saveScoreToLeaderboard();
+                    return;
+                }
+
+                if (obstacle.position.z > camera.position.z) {
+                    scene.remove(obstacle);
+                    obstacles.splice(i, 1);
+                    i--;
+                    score++;
+                    updateScoreDisplay();
+                }
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        // --- Settings and Leaderboard Management ---
+
+        /**
+         * Toggles the visibility of any modal and pauses/unpauses the game.
+         * @param {HTMLElement} modalElement The modal DOM element to toggle.
+         * @param {boolean} show True to show the modal, false to hide.
+         */
+        function toggleModal(modalElement, show) {
+            if (show) {
+                isGamePaused = true; // Pause the game
+                modalElement.style.display = 'flex';
+                // Specific updates for settings modal
+                if (modalElement === settingsModal) {
+                    moveSensitivitySlider.value = currentMoveSensitivity;
+                    muteAudioCheckbox.checked = isGameMuted;
+                }
+                // Specific updates for leaderboard modal
+                if (modalElement === leaderboardModal) {
+                    fetchLeaderboard(); // Fetch leaderboard data when opened
+                }
+            } else {
+                modalElement.style.display = 'none';
+                // Only unpause if the game was actually started and not over
+                if (gameStarted && !gameOver) {
+                    isGamePaused = false;
+                }
+            }
+        }
+
+        /**
+         * Handles changes to the move sensitivity slider.
+         * @param {Event} event The input event from the slider.
+         */
+        function onSensitivityChange(event) {
+            currentMoveSensitivity = parseFloat(event.target.value);
+        }
+
+        /**
+         * Handles changes to the mute audio checkbox.
+         * @param {Event} event The change event from the checkbox.
+         */
+        function onMuteToggle(event) {
+            isGameMuted = event.target.checked;
+            console.log(`Audio is now: ${isGameMuted ? 'Muted' : 'Unmuted'}`);
+        }
+
+        // --- Event Listeners for Buttons ---
+        startGameButton.addEventListener('click', startGame);
+        restartGameButton.addEventListener('click', resetGame);
+        getGameTipButton.addEventListener('click', getGameTip);
+        generateLevelIdeaButton.addEventListener('click', generateLevelIdea);
+        applyLevelIdeaButton.addEventListener('click', applyGeneratedLevel);
+        describeObstaclesButton.addEventListener('click', describeObstacles);
+
+        // Settings and Leaderboard button listeners are now added in init() after the DOM elements are loaded
+
+
+        // Start the name prompt and Firebase initialization when the window loads
+        window.onload = function () {
+            promptForUserName(); // This will trigger init() and onWindowResize() after user name is set
+        };
+
+    </script>
+</body>
+</html>
+
+
